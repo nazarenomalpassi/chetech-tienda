@@ -115,8 +115,59 @@ export async function createPreference(config: MercadoPagoConfig, input: Prefere
     body: JSON.stringify(buildPreference(config, input)),
     headers: { "X-Idempotency-Key": `pref-${input.orderId}-${input.expiresAt}` },
   });
-  const url = String(config.liveEnabled ? body.init_point : (body.sandbox_init_point ?? body.init_point));
+  // Las credenciales "TEST-" abren el checkout de prueba viejo (sandbox_init_point). Con cuentas de prueba
+  // (vendedor y comprador de prueba con credenciales de producción) y con la cuenta real se usa init_point,
+  // como indica hoy Mercado Pago.
+  const url = String(
+    isTestCredential(config.accessToken) ? (body.sandbox_init_point ?? body.init_point) : body.init_point,
+  );
+  if (!url || url === "undefined") throw new Error("Mercado Pago no devolvió la dirección de pago.");
   return { id: String(body.id), url };
+}
+
+/** Credenciales de prueba del tipo viejo ("TEST-…"): nunca mueven dinero real. */
+export function isTestCredential(accessToken: string) {
+  return accessToken.startsWith("TEST-");
+}
+
+export type MercadoPagoAccount = {
+  /** Número de cuenta dueña de las credenciales: es la cuenta que tiene que recibir los pagos. */
+  id: string;
+  /** Cuenta de prueba de Mercado Pago (vendedor de prueba): sus pagos no son dinero real. */
+  testUser: boolean;
+};
+
+export function parseAccount(body: Record<string, unknown>): MercadoPagoAccount {
+  const tags = Array.isArray(body.tags) ? body.tags.map(String) : [];
+  return {
+    id: String(body.id ?? ""),
+    testUser:
+      tags.includes("test_user") ||
+      /^TESTUSER/i.test(String(body.nickname ?? "")) ||
+      /@testuser\.com$/i.test(String(body.email ?? "")),
+  };
+}
+
+const accounts = new Map<string, Promise<MercadoPagoAccount>>();
+
+/** Cuenta dueña del token, consultada una vez por proceso. */
+export function getAccount(config: MercadoPagoConfig) {
+  let account = accounts.get(config.accessToken);
+  if (!account) {
+    account = mpFetch(config, "/users/me").then(parseAccount);
+    account.catch(() => accounts.delete(config.accessToken));
+    accounts.set(config.accessToken, account);
+  }
+  return account;
+}
+
+/**
+ * Con los pagos reales apagados, solo se cobra con credenciales que no mueven dinero: las "TEST-" o las de
+ * una cuenta de prueba. Así `PAYMENTS_LIVE_ENABLED` sigue siendo el único interruptor del dinero real.
+ */
+export function testModeProblem(config: Pick<MercadoPagoConfig, "accessToken" | "liveEnabled">, account: MercadoPagoAccount | null) {
+  if (config.liveEnabled || isTestCredential(config.accessToken) || account?.testUser) return null;
+  return "Los pagos reales están apagados y las credenciales de Mercado Pago son de una cuenta real. Para probar, cargá las de la cuenta de prueba del vendedor; para cobrar, PAYMENTS_LIVE_ENABLED=true.";
 }
 
 export type MercadoPagoPayment = {
@@ -207,12 +258,16 @@ export function verifySignature(options: {
 export function paymentProblem(
   payment: MercadoPagoPayment,
   order: { order_number: string; total: number },
-  config: Pick<MercadoPagoConfig, "collectorId" | "liveEnabled">,
+  config: Pick<MercadoPagoConfig, "collectorId" | "liveEnabled"> & {
+    /** Las credenciales son de prueba (TEST- o cuenta de prueba): sus pagos no son dinero real. */
+    testSeller?: boolean;
+  },
 ) {
   if (payment.externalReference !== order.order_number) return "El pago corresponde a otro pedido.";
   if (payment.currency !== "ARS") return "El pago no está en pesos.";
   if (config.collectorId && payment.collectorId && payment.collectorId !== config.collectorId)
     return "El pago fue a otra cuenta de Mercado Pago.";
-  if (payment.liveMode && !config.liveEnabled) return "Llegó un pago real con los pagos reales desactivados.";
+  if (payment.liveMode && !config.liveEnabled && !config.testSeller)
+    return "Llegó un pago real con los pagos reales desactivados.";
   return null;
 }

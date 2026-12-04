@@ -1,7 +1,14 @@
 import { strict as assert } from "node:assert";
 import { createHmac } from "node:crypto";
 import { test } from "node:test";
-import { mapPaymentStatus, paymentProblem, verifySignature } from "../src/lib/commerce/mercadopago";
+import {
+  isTestCredential,
+  mapPaymentStatus,
+  parseAccount,
+  paymentProblem,
+  testModeProblem,
+  verifySignature,
+} from "../src/lib/commerce/mercadopago";
 
 const secret = "secreto-de-prueba";
 const sign = (dataId: string, requestId: string, ts: string) =>
@@ -55,3 +62,34 @@ test("traduce los estados de Mercado Pago", () => {
   assert.equal(mapPaymentStatus("in_process"), "in_process");
   assert.equal(mapPaymentStatus("rejected"), "rejected");
 });
+
+test("con una cuenta de prueba, un pago marcado como real no se rechaza", () => {
+  const order = { order_number: "CHT-000123", total: 15000 };
+  const config = { collectorId: "777", liveEnabled: false };
+  assert.match(paymentProblem({ ...payment, liveMode: true }, order, config) ?? "", /pagos reales/);
+  assert.equal(paymentProblem({ ...payment, liveMode: true }, order, { ...config, testSeller: true }), null);
+  // La cuenta receptora se sigue controlando aunque sea de prueba.
+  assert.match(
+    paymentProblem({ ...payment, collectorId: "888" }, order, { ...config, testSeller: true }) ?? "",
+    /otra cuenta/,
+  );
+});
+
+test("reconoce las cuentas de prueba de Mercado Pago", () => {
+  assert.deepEqual(parseAccount({ id: 123, tags: ["normal", "test_user"] }), { id: "123", testUser: true });
+  assert.equal(parseAccount({ id: 1, nickname: "TESTUSER942900259", tags: [] }).testUser, true);
+  assert.equal(parseAccount({ id: 1, email: "test_user_50698062@testuser.com" }).testUser, true);
+  assert.deepEqual(parseAccount({ id: 456, nickname: "CHETECH", tags: ["normal"] }), { id: "456", testUser: false });
+  assert.equal(isTestCredential("TEST-123"), true);
+  assert.equal(isTestCredential("APP_USR-123"), false);
+});
+
+test("con los pagos reales apagados solo se abre Mercado Pago con credenciales de prueba", () => {
+  const real = { id: "1", testUser: false };
+  const prueba = { id: "2", testUser: true };
+  assert.match(testModeProblem({ accessToken: "APP_USR-1", liveEnabled: false }, real) ?? "", /cuenta real/);
+  assert.equal(testModeProblem({ accessToken: "APP_USR-1", liveEnabled: false }, prueba), null);
+  assert.equal(testModeProblem({ accessToken: "TEST-1", liveEnabled: false }, null), null);
+  assert.equal(testModeProblem({ accessToken: "APP_USR-1", liveEnabled: true }, real), null);
+});
+

@@ -14,9 +14,9 @@ Servicio **Tienda** (proyecto `chetech` en Railway, rama `main`). Las claves de 
 | `NEXT_PUBLIC_SITE_URL` | Dominio público, usado en mails, catálogos y Mercado Pago | Cargada |
 | `NEXT_PUBLIC_SUPABASE_URL` | Dirección pública de la base | Cargada |
 | `SUPABASE_ROOT_SECRET` | Secreto raíz de la base | Cargada |
-| `MERCADOPAGO_ACCESS_TOKEN` | Credencial de producción de Mercado Pago | Falta |
+| `MERCADOPAGO_ACCESS_TOKEN` | Credencial de producción: primero la del vendedor de prueba, después la de tu cuenta | Falta |
 | `MERCADOPAGO_WEBHOOK_SECRET` | Clave secreta de los avisos de pago (Tus integraciones → Webhooks) | Falta |
-| `MERCADOPAGO_COLLECTOR_ID` | Número de cuenta que cobra, para rechazar pagos a otra cuenta | Falta (opcional) |
+| `MERCADOPAGO_COLLECTOR_ID` | Número de cuenta que cobra. Sin ella, se usa la cuenta dueña del token | Opcional |
 | `PAYMENTS_LIVE_ENABLED` | `true` cobra de verdad; sin ella Mercado Pago queda en modo de prueba | Falta, a propósito |
 | `RESEND_API_KEY` | Envío de mails de pedidos | Cargada |
 | `MAIL_FROM` | Remitente. Por defecto `CheTech <hola@chetechstore.com>` | Opcional |
@@ -31,15 +31,33 @@ Las `NEXT_PUBLIC_*` se fijan al compilar: después de cargarlas hay que volver a
 
 ## Mercado Pago
 
-1. Cargar `MERCADOPAGO_ACCESS_TOKEN` y `MERCADOPAGO_WEBHOOK_SECRET` en el servicio Tienda.
-2. En Mercado Pago → Tus integraciones → Webhooks, la dirección es
-   `https://chetechstore.com/api/payments/mercadopago/webhook`, evento **Pagos**.
-3. En Administración → Configuración activar **Ofrecer Mercado Pago**.
-4. Probar con una cuenta de prueba: pago aprobado, rechazado y repetido (ver lista de control de la Fase 3).
-5. Recién después, `PAYMENTS_LIVE_ENABLED=true` y una compra real de monto bajo, cobrada y devuelta.
+**Pruebas** (como indica hoy Mercado Pago: cuentas de prueba con credenciales de producción):
+
+1. En mercadopago.com.ar/developers → Tus integraciones, crear la aplicación (pagos online, Checkout Pro).
+2. En la aplicación → Cuentas de prueba, crear un **vendedor** y un **comprador** (Argentina).
+3. Entrar con el vendedor de prueba (ventana de incógnito) y copiar sus **credenciales de producción**:
+   el Access Token va a `MERCADOPAGO_ACCESS_TOKEN` del servicio Tienda.
+4. En esa aplicación → Webhooks → Configurar notificaciones: URL de producción
+   `https://chetechstore.com/api/payments/mercadopago/webhook`, evento **Pagos**. Guardar y copiar la clave
+   secreta a `MERCADOPAGO_WEBHOOK_SECRET`.
+5. Administración → Configuración: debe decir "Modo de prueba con la cuenta de prueba del vendedor". Activar
+   **Ofrecer Mercado Pago**.
+6. Comprar en la tienda y pagar en Mercado Pago con el comprador de prueba y las tarjetas de prueba
+   (lista de control de la Fase 3: aprobado, rechazado, aviso repetido, firma inválida, reserva vencida).
+
+**Cobro real:** activar las credenciales de producción de la cuenta real (Industria y Sitio web), configurar el
+webhook también en esa aplicación, cambiar `MERCADOPAGO_ACCESS_TOKEN` y `MERCADOPAGO_WEBHOOK_SECRET` por los
+reales, `PAYMENTS_LIVE_ENABLED=true` y publicar los textos legales de cobro (#19) el mismo día. Después, una
+compra real de monto bajo, cobrada y devuelta.
+
+Con los pagos reales apagados, Mercado Pago solo se abre si las credenciales son de prueba (cuenta de prueba o
+`TEST-…`): con las de la cuenta real no se puede cobrar dinero de verdad por error. Configuración dice en qué
+modo está.
 
 Un pedido pasa a pagado solo cuando el servidor consulta el pago y comprueba pedido, moneda, cuenta receptora
-y modo real. Si el monto no coincide o el stock ya no alcanza, el pedido queda marcado **Revisar** en Pedidos.
+(la de `MERCADOPAGO_COLLECTOR_ID` o, si falta, la dueña del token) y modo. Si el monto no coincide o el stock ya
+no alcanza, el pedido queda marcado **Revisar** en Pedidos. Aplicar el mismo pago dos veces no cambia nada: el
+aviso se anota recién después de procesarlo, así un intento que falla se reintenta.
 
 ## Mails
 
@@ -55,7 +73,9 @@ Activo desde el 20 de noviembre de 2026.
   `RESEND_API_KEY` del servicio Tienda. Para cambiarla, se crea una nueva en Resend, se pega ahí y se
   borra la vieja: el login la toma sola de la tienda.
 - Remitente: `CheTech <hola@chetechstore.com>`. Las respuestas van a `chetech.reparaciones@gmail.com`
-  (`MAIL_REPLY_TO`). El dominio no recibe mails: no tiene MX.
+  (`MAIL_REPLY_TO`). El dominio no recibe mails: no tiene MX. Para que `hola@chetechstore.com` reciba,
+  activar Cloudflare Email Routing (gratis) con reenvío al Gmail; no choca con Resend, que usa el
+  subdominio `send`.
 
 Los mails esperan en `storefront_outbox` y salen después de cada compra, pago o acción de Administración.
 Además, mientras entran visitas la tienda vacía la cola una vez por minuto (`src/lib/background.ts`): así

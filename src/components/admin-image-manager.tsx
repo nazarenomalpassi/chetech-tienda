@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import { deleteProductImageAction } from "@/app/admin-actions";
+import { readJsonResponse } from "@/lib/http";
 
 type ProductImage = {
   id: string;
@@ -30,7 +31,7 @@ export function AdminImageManager({
     data.set("isPrimary", data.get("isPrimary") === "on" ? "true" : "false");
     try {
       const response = await fetch("/api/admin/products/images", { method: "POST", body: data });
-      const result = (await response.json()) as { message?: string };
+      const result = await readJsonResponse<{ message: string }>(response);
       if (!response.ok) throw new Error(result.message || "No pudimos cargar la imagen.");
       window.location.reload();
     } catch (error) {

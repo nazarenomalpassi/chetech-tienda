@@ -1,13 +1,13 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { useFormStatus } from "react-dom";
+import { useState } from "react";
 import {
   saveCheckoutSettingsAction,
   saveDeliverySettingsAction,
   savePromoSettingsAction,
   type AdminActionState,
 } from "@/app/admin-actions";
+import { useFormAction } from "@/lib/use-form-action";
 import styles from "./settings.module.css";
 
 type Json = Record<string, unknown>;
@@ -22,8 +22,15 @@ function get(source: unknown, path: string[]): unknown {
 const str = (value: unknown) => (value === null || value === undefined ? "" : String(value));
 const bool = (value: unknown) => value === true;
 
-function Footer({ state, label }: { state: AdminActionState; label: string }) {
-  const { pending } = useFormStatus();
+function Footer({
+  state,
+  label,
+  pending,
+}: {
+  state: AdminActionState;
+  label: string;
+  pending: boolean;
+}) {
   return (
     <div className={styles.footer}>
       <button className="btn" disabled={pending} aria-busy={pending}>
@@ -66,10 +73,18 @@ function Field({
   );
 }
 
-export function CheckoutSettingsForm({ value, mercadopagoReady }: { value: unknown; mercadopagoReady: boolean }) {
-  const [state, action] = useActionState(saveCheckoutSettingsAction, {});
+export function CheckoutSettingsForm({
+  value,
+  mercadopagoReady,
+  mercadopagoNote,
+}: {
+  value: unknown;
+  mercadopagoReady: boolean;
+  mercadopagoNote?: string;
+}) {
+  const [state, onSubmit, pending] = useFormAction(saveCheckoutSettingsAction, {});
   return (
-    <form action={action} className={styles.form}>
+    <form onSubmit={onSubmit} className={styles.form}>
       <h2>Cobros</h2>
       <p>Cada medio aparece en la compra solo cuando está activo y tiene sus datos completos.</p>
 
@@ -77,7 +92,8 @@ export function CheckoutSettingsForm({ value, mercadopagoReady }: { value: unkno
         <legend>Mercado Pago</legend>
         <p>
           {mercadopagoReady
-            ? "Las credenciales están cargadas. Mientras no actives los pagos reales en Railway, Mercado Pago funciona en modo de prueba."
+            ? (mercadopagoNote ??
+              "Las credenciales están cargadas. Mientras no actives los pagos reales en Railway, Mercado Pago funciona en modo de prueba.")
             : "Faltan las credenciales en Railway (MERCADOPAGO_ACCESS_TOKEN y MERCADOPAGO_WEBHOOK_SECRET). Hasta entonces no se puede activar."}
         </p>
         <Toggle
@@ -171,7 +187,7 @@ export function CheckoutSettingsForm({ value, mercadopagoReady }: { value: unkno
         />
       </fieldset>
 
-      <Footer state={state} label="Guardar cobros" />
+      <Footer state={state} label="Guardar cobros" pending={pending} />
     </form>
   );
 }
@@ -179,14 +195,14 @@ export function CheckoutSettingsForm({ value, mercadopagoReady }: { value: unkno
 type Zone = { name: string; price: string; detail: string };
 
 export function DeliverySettingsForm({ value }: { value: unknown }) {
-  const [state, action] = useActionState(saveDeliverySettingsAction, {});
+  const [state, onSubmit, pending] = useFormAction(saveDeliverySettingsAction, {});
   const saved = (get(value, ["local", "zones"]) as Json[] | undefined) ?? [];
   const [zones, setZones] = useState<Zone[]>(() => {
     const rows = saved.map((zone) => ({ name: str(zone.name), price: str(zone.price), detail: str(zone.detail) }));
     return rows.length ? rows : [{ name: "", price: "", detail: "" }];
   });
   return (
-    <form action={action} className={styles.form}>
+    <form onSubmit={onSubmit} className={styles.form}>
       <h2>Entregas</h2>
       <p>El retiro en el local está siempre disponible salvo que lo apagues. Las demás opciones aparecen cuando las activás.</p>
 
@@ -240,16 +256,16 @@ export function DeliverySettingsForm({ value }: { value: unknown }) {
         </div>
       </fieldset>
 
-      <Footer state={state} label="Guardar entregas" />
+      <Footer state={state} label="Guardar entregas" pending={pending} />
     </form>
   );
 }
 
 export function PromoSettingsForm({ value }: { value: unknown }) {
-  const [state, action] = useActionState(savePromoSettingsAction, {});
+  const [state, onSubmit, pending] = useFormAction(savePromoSettingsAction, {});
   const channels = (get(value, ["tv_channels"]) as unknown[] | undefined) ?? [];
   return (
-    <form action={action} className={styles.form}>
+    <form onSubmit={onSubmit} className={styles.form}>
       <h2>Portada</h2>
       <p>Si dejás los canales vacíos, el televisor muestra los productos más vendidos con foto.</p>
       <div className={styles.fields}>
@@ -270,7 +286,7 @@ export function PromoSettingsForm({ value }: { value: unknown }) {
         />
         <Field name="reelTitle" label="Título del video" maxLength={120} defaultValue={str(get(value, ["reel_title"]))} />
       </div>
-      <Footer state={state} label="Guardar portada" />
+      <Footer state={state} label="Guardar portada" pending={pending} />
     </form>
   );
 }

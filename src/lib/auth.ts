@@ -3,6 +3,8 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
+export { safeReturnPath } from "@/lib/return-path";
+
 export type AccountProfile = {
   id: string;
   email: string;
@@ -55,14 +57,4 @@ export async function requireAdmin(next = "/admin") {
   const account = await requireAccount(next);
   if (account.role !== "admin") redirect("/cuenta?error=sin-permisos");
   return account;
-}
-
-export function safeReturnPath(
-  value: FormDataEntryValue | string | null | undefined,
-  fallback = "/cuenta",
-) {
-  const candidate = typeof value === "string" ? value : "";
-  if (!candidate.startsWith("/") || candidate.startsWith("//") || candidate.includes("\\"))
-    return fallback;
-  return candidate.slice(0, 300);
 }
