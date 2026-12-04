@@ -62,7 +62,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "playwright-core": "1.63.0",
-    "postcss": "8.5.10",
+    "postcss": "8.5.34",
     "prettier": "3.9.6",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",

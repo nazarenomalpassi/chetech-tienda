@@ -1,13 +1,12 @@
 "use client";
 
-import { useActionState } from "react";
-import { useFormStatus } from "react-dom";
+import { useEffect, useRef } from "react";
 import type { AccountActionState } from "@/app/account-actions";
 import { saveAddressAction, updateProfileAction } from "@/app/account-actions";
 import styles from "@/app/cuenta/account.module.css";
+import { useFormAction } from "@/lib/use-form-action";
 
-function Submit({ children }: { children: React.ReactNode }) {
-  const { pending } = useFormStatus();
+function Submit({ children, pending }: { children: React.ReactNode; pending: boolean }) {
   return (
     <button className="btn" disabled={pending} aria-busy={pending}>
       {pending ? "Guardando…" : children}
@@ -43,9 +42,9 @@ export function ProfileForm({
     marketingConsent: boolean;
   };
 }) {
-  const [state, action] = useActionState(updateProfileAction, {});
+  const [state, onSubmit, pending] = useFormAction(updateProfileAction, {});
   return (
-    <form className={styles.form} action={action}>
+    <form className={styles.form} onSubmit={onSubmit}>
       <div className={styles.grid}>
         <label className="field">
           <span>Nombre</span>
@@ -84,7 +83,7 @@ export function ProfileForm({
         </span>
       </label>
       <Feedback state={state} />
-      <Submit>Guardar cambios</Submit>
+      <Submit pending={pending}>Guardar cambios</Submit>
     </form>
   );
 }
@@ -110,9 +109,17 @@ export function AddressForm({
 }: {
   address?: AddressRecord;
 }) {
-  const [state, action] = useActionState(saveAddressAction, {});
+  const [state, onSubmit, pending] = useFormAction(saveAddressAction, {});
+  const formRef = useRef<HTMLFormElement>(null);
+  const isNewAddress = !address.id;
+
+  useEffect(() => {
+    // La dirección nueva ya aparece en la lista: el formulario queda listo para otra.
+    if (isNewAddress && state.message) formRef.current?.reset();
+  }, [isNewAddress, state]);
+
   return (
-    <form className={styles.form} action={action}>
+    <form ref={formRef} className={styles.form} onSubmit={onSubmit}>
       {address.id && <input type="hidden" name="id" value={address.id} />}
       <div className={styles.grid}>
         <label className="field">
@@ -211,7 +218,7 @@ export function AddressForm({
         <span>Usar esta dirección por defecto</span>
       </label>
       <Feedback state={state} />
-      <Submit>{address.id ? "Actualizar dirección" : "Guardar dirección"}</Submit>
+      <Submit pending={pending}>{address.id ? "Actualizar dirección" : "Guardar dirección"}</Submit>
     </form>
   );
 }

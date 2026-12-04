@@ -4,8 +4,8 @@ import { applyMercadoPagoPayment } from "@/lib/commerce/payments";
 import { afterOrderChange } from "@/lib/commerce/after-order-change";
 import { createServiceClient } from "@/lib/supabase/service";
 
-// Aviso de pago de Mercado Pago. Solo se acepta con firma válida, cada aviso se procesa una vez y el
-// pago se vuelve a consultar antes de tocar el pedido.
+// Aviso de pago de Mercado Pago. Solo se acepta con firma válida y el pago se vuelve a consultar antes de
+// tocar el pedido; aplicar el mismo pago dos veces no cambia nada.
 export async function POST(request: Request) {
   const config = mercadoPagoConfig();
   const service = createServiceClient();
@@ -29,15 +29,17 @@ export async function POST(request: Request) {
 
   if (type !== "payment") return NextResponse.json({ ok: true, ignored: type || "sin tipo" });
 
-  const eventKey = `${type}:${dataId}:${request.headers.get("x-request-id") ?? ""}`;
-  const { data: firstTime } = await service.rpc("storefront_register_webhook", {
-    p_provider: "mercadopago",
-    p_event_key: eventKey.slice(0, 200),
-  });
-  if (firstTime === false) return NextResponse.json({ ok: true, duplicate: true });
-
   try {
+    // Aplicar un pago es idempotente: un aviso repetido no duplica nada. El aviso se anota recién después
+    // de procesarlo, así un intento que falla no deja marcado como "ya visto" el reintento de Mercado Pago.
     const result = await applyMercadoPagoPayment(dataId);
+    const eventKey = `${type}:${dataId}:${request.headers.get("x-request-id") ?? ""}`;
+    await service
+      .rpc("storefront_register_webhook", { p_provider: "mercadopago", p_event_key: eventKey.slice(0, 200) })
+      .then(
+        () => undefined,
+        () => undefined,
+      );
     after(() => afterOrderChange(result.ok ? result.order.id : null));
     return NextResponse.json({ ok: result.ok });
   } catch (cause) {

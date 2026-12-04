@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { Eye, EyeOff, LockKeyhole, PackageSearch, UserRound, Wrench } from "lucide-react";
-import { useActionState, useState } from "react";
-import { useFormStatus } from "react-dom";
+import { useEffect, useRef, useState } from "react";
 import type { AuthActionState } from "@/app/auth-actions";
 import { RepairDemo } from "@/components/repair-demo";
+import { useFormAction } from "@/lib/use-form-action";
 import styles from "./auth-form.module.css";
 
 type Action = (state: AuthActionState, formData: FormData) => Promise<AuthActionState>;
@@ -60,8 +60,7 @@ const benefits = [
   },
 ];
 
-function Submit({ children }: { children: React.ReactNode }) {
-  const { pending } = useFormStatus();
+function Submit({ children, pending }: { children: React.ReactNode; pending: boolean }) {
   return (
     <button
       className="btn"
@@ -127,7 +126,13 @@ export function AuthForm({
   /** Solo el formulario, sin encabezado: para usarlo dentro de Mi cuenta. */
   embedded?: boolean;
 }) {
-  const [state, formAction] = useActionState(action, {});
+  const [state, onSubmit, pending] = useFormAction(action, {});
+  const formRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    // Una contraseña recién guardada no queda escrita en los campos.
+    if (mode === "update" && state.message) formRef.current?.reset();
+  }, [mode, state]);
   // Quien llega desde "Seguí tu reparación" lee de entrada para qué sirve ingresar.
   const forRepairs = mode === "login" && Boolean(next?.startsWith("/cuenta/reparaciones"));
   const text = forRepairs
@@ -144,7 +149,8 @@ export function AuthForm({
     <form
       className={styles.card}
       data-embedded={embedded || undefined}
-      action={formAction}
+      ref={formRef}
+      onSubmit={onSubmit}
       noValidate
     >
       <div className="barras" aria-hidden />
@@ -220,6 +226,17 @@ export function AuthForm({
       {state.error ? (
         <p className="aviso" role="alert">
           {state.error}
+          {mode === "login" && state.unverifiedEmail ? (
+            <>
+              {" "}
+              <Link
+                href={`/verificar-correo?email=${encodeURIComponent(state.unverifiedEmail)}`}
+                className="enlace"
+              >
+                Reenviar el enlace
+              </Link>
+            </>
+          ) : null}
         </p>
       ) : null}
       {state.message ? (
@@ -227,7 +244,7 @@ export function AuthForm({
           {state.message}
         </p>
       ) : null}
-      <Submit>{text.button}</Submit>
+      <Submit pending={pending}>{text.button}</Submit>
       {mode === "login" ? (
         <div className={styles.links}>
           <Link href="/recuperar-contrasena" className="enlace">
