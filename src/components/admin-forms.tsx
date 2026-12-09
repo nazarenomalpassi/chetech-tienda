@@ -1,7 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
-import { useFormStatus } from "react-dom";
+import { useEffect, useRef } from "react";
 import {
   updateOrderAction,
   updateStorefrontProductAction,
@@ -9,9 +8,9 @@ import {
 } from "@/app/admin-actions";
 import { families } from "@/config/catalog";
 import { orderStatusLabels, orderStatuses } from "@/lib/orders";
+import { useFormAction } from "@/lib/use-form-action";
 
-function Submit({ children }: { children: React.ReactNode }) {
-  const { pending } = useFormStatus();
+function Submit({ children, pending }: { children: React.ReactNode; pending: boolean }) {
   return (
     <button className="button primary" disabled={pending}>
       {pending ? "Guardando…" : children}
@@ -37,12 +36,12 @@ function Feedback({ state }: { state: AdminActionState }) {
 
 type ProductRecord = Record<string, unknown>;
 export function AdminProductForm({ product }: { product: ProductRecord }) {
-  const [state, action] = useActionState(updateStorefrontProductAction, {});
+  const [state, onSubmit, pending] = useFormAction(updateStorefrontProductAction, {});
   const models = Array.isArray(product.compatible_models)
     ? product.compatible_models.join("\n")
     : "";
   return (
-    <form className="admin-edit-form" action={action}>
+    <form className="admin-edit-form" onSubmit={onSubmit}>
       <input type="hidden" name="id" value={String(product.id)} />
       <section>
         <h2>Información comercial</h2>
@@ -277,15 +276,22 @@ export function AdminProductForm({ product }: { product: ProductRecord }) {
         </label>
       </section>
       <Feedback state={state} />
-      <Submit>Guardar producto</Submit>
+      <Submit pending={pending}>Guardar producto</Submit>
     </form>
   );
 }
 
 export function AdminOrderForm({ order }: { order: Record<string, unknown> }) {
-  const [state, action] = useActionState(updateOrderAction, {});
+  const [state, onSubmit, pending] = useFormAction(updateOrderAction, {});
+  const customerNoteRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    // La nota visible ya quedó registrada con este cambio: no se vuelve a mandar.
+    if (state.message && customerNoteRef.current) customerNoteRef.current.value = "";
+  }, [state]);
+
   return (
-    <form className="admin-edit-form" action={action}>
+    <form className="admin-edit-form" onSubmit={onSubmit}>
       <input type="hidden" name="id" value={String(order.id)} />
       <section>
         <h2>Gestión del pedido</h2>
@@ -301,7 +307,7 @@ export function AdminOrderForm({ order }: { order: Record<string, unknown> }) {
         </label>
         <label>
           Nota visible para el cliente
-          <textarea name="customerVisibleNote" rows={3} maxLength={1000} />
+          <textarea ref={customerNoteRef} name="customerVisibleNote" rows={3} maxLength={1000} />
         </label>
         <label>
           Notas internas
@@ -318,7 +324,7 @@ export function AdminOrderForm({ order }: { order: Record<string, unknown> }) {
         </p>
       </section>
       <Feedback state={state} />
-      <Submit>Actualizar pedido</Submit>
+      <Submit pending={pending}>Actualizar pedido</Submit>
     </form>
   );
 }

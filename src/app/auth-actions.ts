@@ -9,7 +9,7 @@ import { siteConfig } from "@/config/site";
 import { passwordError } from "@/lib/password";
 import { limitAction } from "@/lib/rate-limit";
 
-export type AuthActionState = { message?: string; error?: string };
+export type AuthActionState = { message?: string; error?: string; unverifiedEmail?: string };
 
 function value(formData: FormData, name: string, max = 300) {
   const raw = formData.get(name);
@@ -57,7 +57,7 @@ export async function loginAction(
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) {
     if (error.code === "email_not_confirmed")
-      return { error: "Primero verificá tu correo. Podés reenviar el enlace desde esta pantalla." };
+      return { error: "Primero verificá tu correo.", unverifiedEmail: email };
     return { error: "No pudimos iniciar sesión. Revisá los datos o recuperá tu contraseña." };
   }
   redirect(next);

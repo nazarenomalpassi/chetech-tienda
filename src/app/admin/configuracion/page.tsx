@@ -2,6 +2,7 @@ import { requireAdmin } from "@/lib/auth";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { CheckoutSettingsForm, DeliverySettingsForm, PromoSettingsForm } from "./settings-forms";
 import styles from "./settings.module.css";
+import { getAccount, isTestCredential, mercadoPagoConfig } from "@/lib/commerce/mercadopago";
 
 function integrations() {
   const env = process.env;
@@ -49,12 +50,29 @@ function integrations() {
   ];
 }
 
+/** Qué hace hoy Mercado Pago con las credenciales cargadas, dicho para quien administra. */
+async function mercadoPagoModeNote() {
+  const config = mercadoPagoConfig();
+  if (!config) return undefined;
+  if (config.liveEnabled)
+    return "Cobro real activo: los pagos con Mercado Pago son dinero real.";
+  if (isTestCredential(config.accessToken))
+    return "Modo de prueba con credenciales TEST-: los pagos no son dinero real.";
+  const account = await getAccount(config).catch(() => null);
+  if (!account)
+    return "No pudimos consultar la cuenta de Mercado Pago. Revisá que el token esté bien copiado.";
+  return account.testUser
+    ? "Modo de prueba con la cuenta de prueba del vendedor: los pagos no son dinero real."
+    : "Las credenciales son de tu cuenta real y los pagos reales están apagados: Mercado Pago no se abre en la compra. Para probar, cargá las de la cuenta de prueba del vendedor; para cobrar, PAYMENTS_LIVE_ENABLED=true en Railway.";
+}
+
 export default async function AdminSettingsPage() {
   await requireAdmin("/admin/configuracion");
   const supabase = await createServerSupabaseClient();
   const { data, error } = await supabase.rpc("storefront_admin_settings");
   const settings = (data ?? {}) as Record<string, unknown>;
   const mercadopagoReady = Boolean(process.env.MERCADOPAGO_ACCESS_TOKEN && process.env.MERCADOPAGO_WEBHOOK_SECRET);
+  const mercadopagoNote = mercadopagoReady ? await mercadoPagoModeNote() : undefined;
 
   return (
     <>
@@ -79,7 +97,11 @@ export default async function AdminSettingsPage() {
         </p>
       ) : (
         <>
-          <CheckoutSettingsForm value={settings.checkout} mercadopagoReady={mercadopagoReady} />
+          <CheckoutSettingsForm
+            value={settings.checkout}
+            mercadopagoReady={mercadopagoReady}
+            mercadopagoNote={mercadopagoNote}
+          />
           <DeliverySettingsForm value={settings.delivery} />
           <PromoSettingsForm value={settings.promo} />
         </>

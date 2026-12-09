@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useState } from "react";
+import { readJsonResponse } from "@/lib/http";
 import styles from "./legal.module.css";
 
 type RequestKind = "withdrawal" | "privacy";
@@ -27,7 +28,7 @@ export function LegalRequestForm({ kind, orderReference = "" }: { kind: RequestK
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...payload, requestType: kind }),
       });
-      const result = (await response.json()) as { reference?: string; message?: string };
+      const result = await readJsonResponse<{ reference: string; message: string }>(response);
       if (!response.ok || !result.reference)
         throw new Error(result.message || "No pudimos registrar la solicitud.");
       formElement.reset();
